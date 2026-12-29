@@ -1,0 +1,111 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Seguridad Patrimonial LOGTEC</title>
+<meta name="claude:search" content="Control semanal de seguridad patrimonial: visitas a sitios, hallazgos, patrullas, combustible, siniestros, GPS y un reporte gerencial para copiar o imprimir.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f3;--card:#fff;--ink:#14263a;--mut:#5b6b7a;--line:#cbd3da;--am:#f2b705;--ok:#1f7a4d;--bad:#b3261e;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0);padding-bottom:env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1922;--card:#182632;--ink:#e8eef3;--mut:#9fb0bf;--line:#31434f;--ok:#62c995;--bad:#ff8a80;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,sans-serif}
+header{background:#14263a;color:#fff;padding:14px 16px 0;border-bottom:6px solid var(--am)}
+h1,h2,b.n{font-family:'Barlow Condensed',sans-serif}h1{margin:0;font-size:28px}h2{font-size:21px;margin:20px 0 8px}
+nav{display:flex;overflow-x:auto;margin-top:10px}nav button{background:0;color:#fff;border:0;padding:9px 12px}nav button.on{background:var(--am);color:#14263a;font-weight:600}
+main{max-width:920px;margin:auto;padding:4px 14px 40px}
+button,input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:7px 9px;max-width:100%}
+button{cursor:pointer}:focus-visible{outline:3px solid var(--am)}
+.row{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--line);padding:10px 12px;margin-bottom:8px}
+.ok{border-left-color:var(--ok)}.bad{border-left-color:var(--bad)}.warn{border-left-color:var(--am)}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}label{display:block;color:var(--mut);font-size:13px}label>*{width:100%;box-sizing:border-box}
+b.n{display:block;font-size:34px}small{color:var(--mut)}pre{white-space:pre-wrap;font:inherit;background:var(--card);border:1px solid var(--line);padding:14px}
+#msg{color:var(--bad)}
+@media print{header,button,.no{display:none}body{background:#fff;color:#000}pre{border:0;color:#000;background:#fff}}
+</style></head><body>
+<header><h1>Seguridad Patrimonial LOGTEC</h1><nav id="nav"></nav></header>
+<main><p id="msg" role="status"></p><div id="v"></div></main>
+<script>
+const SITES=['Tlalnepantla','Querétaro (Balvanera)','Vallejo','Barracuda'];
+const DAYS=[['Lunes',0],['Martes',0],['Miércoles',1],['Jueves',2],['Viernes',3]];
+const ACT={0:['Cumplimiento de consignas','Accesos de visitantes, proveedores y transportistas','Paquetería y recepción de materiales','Perímetros, estacionamientos e instalaciones','Documentación de entradas y salidas'],
+1:['Entrada y salida de unidades','Inspección de vehículos y remolques','Procedimientos CTPAT','Rondines perimetrales','Malla, concertina, iluminación y CCTV','Capacitación de vigilancia (general y CTPAT)'],
+2:['Casetas y distribución del personal','Revisión de vehículos y patrullas','Cobertura de CCTV','Paquetería, llaves y bitácoras','Consignas por turno','Formato FC-PC-02','Formato FC-ICC-002'],
+3:['Operación del servicio','Accesos peatonal y vehicular','Rondines e instalaciones','Vulnerabilidades y riesgos','Bitácoras e incidencias','Paquetería, llaves y bitácoras','Formato FC-PC-02']};
+const KPI=['Consignas','Trazabilidad de accesos','Rondines','Cierre de incidencias','Equipos de seguridad','Acciones del proveedor','Capacitación'];
+const LUN=['Control de servicios de patrullas','Seguimiento a solped','Control y conciliación de gasolina','Seguro Inbursa / siniestros','Correos de necesidades de sitios','Certificaciones y vencimientos','KPI de incidencias','Sitios foráneos y pendientes','Reunión semanal de los 4 sitios'];
+/* unidad, último servicio, km actual, próximo */
+const PAT=['MX626','MX665','MX666','MX667','MX668','MX669','MX670','MX671','MX673'].map(u=>[u]);
+const F={hall:['Hallazgos',[['fecha','date'],['sitio',SITES],['hallazgo'],['accion'],['responsable'],['compromiso','date'],['estado',['Abierto','Cerrado']]]],
+pend:['Pendientes',[['tipo',['SOLPED','Certificación','Mantenimiento','Recurso','Capacitación']],['sitio',SITES],['detalle'],['responsable'],['compromiso','date'],['estado',['Abierto','Cerrado']]]],
+sin:['Siniestros',[['fecha','date'],['unidad',PAT.map(p=>p[0])],['folio'],['ubicacion'],['danos'],['estado',['Abierto','Cerrado']]]],
+gas:['Gasolina',[['fecha','date'],['unidad',PAT.map(p=>p[0])],['km','number'],['litros','number'],['total','number']]],
+gps:['GPS',[['fecha','date'],['gps'],['nota'],['estado',['Por recuperar','Recuperado','Entregado a GDL']]]]};
+const LBL={accion:'Acción correctiva',compromiso:'Fecha compromiso',danos:'Daños',ubicacion:'Ubicación',gps:'No. de GPS',km:'Kilometraje',total:'Total $'};
+let data={},tab='Tablero';
+try{data=JSON.parse(localStorage.getItem('logtec')||'{}')}catch(e){}
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function monday(s){const d=s?new Date(s+'T12:00'):new Date();d.setDate(d.getDate()-(d.getDay()+6)%7);return iso(d)}
+let week=monday();
+const list=c=>Object.entries(data).filter(([,r])=>r.c===c);
+function store(){try{localStorage.setItem('logtec',JSON.stringify(data));$('#msg').textContent=''}catch(e){$('#msg').textContent='No se pudo guardar en este navegador. Descarga un respaldo.'}}
+function save(id,r){data[id]=r;render();store()}
+function pat(){return PAT.map(([u,ult,km])=>{const o=data['pat_'+u]||{};ult=o.ult??ult;km=o.km??km;const f=ult&&km?ult+10000-km:null;return{u,ult:ult??'',km:km??'',f,s:f===null?'':f<=0?'bad':f<=2000?'warn':'ok'}})}
+const wk=()=>DAYS.map((d,i)=>data['vis_'+week+'_'+i]||{});
+function stats(){const w=wk(),k=KPI.map((n,i)=>{const v=w.map(x=>x['k'+i]).filter(Boolean);return[n,v.length?Math.round(100*v.filter(a=>a==='Cumple').length/v.length)+'%':'Sin evaluar']});
+return{vis:w.filter(x=>x.hecha).length,k,hall:list('hall').filter(([,r])=>r.estado!=='Cerrado'),pend:list('pend').filter(([,r])=>r.estado!=='Cerrado'),sin:list('sin').filter(([,r])=>r.estado!=='Cerrado'),urg:pat().filter(p=>p.s==='bad')}}
+const sel=(attr,opts,val)=>`<select ${attr}>${opts.map(o=>`<option ${o===val?'selected':''}>${o}</option>`).join('')}</select>`;
+const weekPick=()=>`<p class="no"><label>Semana (lunes)<input type="date" id="wk" value="${week}" style="width:auto"></label></p>`;
+function report(){const s=stats(),L=a=>a.length?a.join('\n'):'• Sin registros';
+return `REPORTE GERENCIAL DE SEGURIDAD PATRIMONIAL
+Semana del ${week}. Emitido el ${iso(new Date())}
+
+1. Resumen
+• Visitas realizadas: ${s.vis} de 5
+• Hallazgos abiertos: ${s.hall.length}
+• Siniestros abiertos: ${s.sin.length}
+• Patrullas con servicio vencido: ${s.urg.length} de 9
+
+2. Indicadores de la semana
+${s.k.map(([n,v])=>'• '+n+': '+v).join('\n')}
+
+3. Hallazgos e incumplimientos
+${L(s.hall.map(([,r])=>`• ${r.fecha} ${r.sitio}: ${r.hallazgo}. Acción: ${r.accion||'por definir'}. Responsable: ${r.responsable||'por asignar'}. Compromiso: ${r.compromiso||'sin fecha'}`))}
+
+4. Flotilla: riesgos inmediatos
+${L(s.urg.map(p=>`• ${p.u}: servicio vencido por ${-p.f} km`))}
+
+5. Siniestros
+${L(s.sin.map(([,r])=>`• ${r.unidad}, folio ${r.folio} (${r.fecha}): ${r.danos}`))}
+
+6. Pendientes y necesidades
+${L(s.pend.map(([,r])=>`• ${r.tipo}, ${r.sitio}: ${r.detalle} (${r.responsable||'por asignar'})`))}
+
+7. Observaciones de visitas
+${L(wk().map((x,i)=>x.nota?`• ${DAYS[i][0]}, ${SITES[DAYS[i][1]]}: ${x.nota}`:'').filter(Boolean))}
+
+Elaboró: Supervisión de Seguridad Patrimonial`}
+function render(){const T=['Tablero','Visitas','Patrullas',...Object.values(F).map(f=>f[0]),'Reporte'];
+$('#nav').innerHTML=T.map(t=>`<button class="${t===tab?'on':''}" data-tab="${t}">${t}</button>`).join('');
+const s=stats();let h='';
+if(tab==='Tablero'){h=weekPick()+'<div class="g">'+[['Visitas',s.vis+'/5',s.vis<5?'warn':'ok'],['Hallazgos abiertos',s.hall.length,s.hall.length?'bad':'ok'],['Servicios vencidos',s.urg.length,s.urg.length?'bad':'ok'],['Siniestros abiertos',s.sin.length,s.sin.length?'warn':'ok']].map(([n,v,c])=>`<div class="row ${c}">${n}<b class="n">${v}</b></div>`).join('')+'</div><h2>Indicadores de la semana</h2>'+s.k.map(([n,v])=>`<div class="row">${n}: <strong>${v}</strong></div>`).join('')}
+if(tab==='Visitas'){h=weekPick()+wk().map((x,i)=>{const[d,si]=DAYS[i],id='vis_'+week+'_'+i,chk=(k,t)=>`<label><input type="checkbox" style="width:auto" data-id="${id}" data-k="${k}" ${x[k]?'checked':''}> ${t}</label>`;
+return `<div class="row ${x.hecha?'ok':''}"><h2 style="margin-top:0">${d}: ${SITES[si]}</h2>${chk('hecha','Visita realizada')}<details data-d="${i}" ${open[i]?'open':''}><summary>Actividades e indicadores</summary>${ACT[si].map((a,j)=>chk('a'+j,a)).join('')}${i===0?'<h2>Administrativo del lunes</h2>'+LUN.map((a,j)=>chk('l'+j,a)).join(''):''}<div class="g">${KPI.map((n,j)=>`<label>${n}${sel(`data-id="${id}" data-k="k${j}"`,['','Cumple','No cumple'],x['k'+j])}</label>`).join('')}</div><label>Observaciones y evidencia (liga a fotos)<textarea data-id="${id}" data-k="nota">${esc(x.nota)}</textarea></label></details></div>`}).join('')}
+if(tab==='Patrullas')h='<h2>Semáforo de servicio (cada 10,000 km)</h2>'+pat().sort((a,b)=>a.f-b.f).map(p=>`<div class="row ${p.s}"><strong>${p.u}</strong>: ${p.f===null?'sin datos, captura ambos km':p.f<=0?'vencido por '+-p.f+' km':'faltan '+p.f+' km'}<div class="g"><label>Km actual<input type="number" data-id="pat_${p.u}" data-k="km" value="${p.km}"></label><label>Km del último servicio<input type="number" data-id="pat_${p.u}" data-k="ult" value="${p.ult}"></label></div></div>`).join('');
+const key=Object.keys(F).find(k=>F[k][0]===tab);
+if(key){const fs=F[key][1];h=`<h2>Nuevo registro</h2><form id="f" data-c="${key}" class="g">${fs.map(([n,t])=>`<label>${LBL[n]||n[0].toUpperCase()+n.slice(1)}${Array.isArray(t)?sel(`name="${n}"`,t):`<input name="${n}" type="${t||'text'}" step="any" ${n==='fecha'?'required':''}>`}</label>`).join('')}<button type="button" id="add">Guardar registro</button></form><h2>Registros</h2>`;
+const rows=list(key).sort((a,b)=>String(b[1].fecha).localeCompare(a[1].fecha));
+h+=rows.map(([id,r])=>{let extra='';if(key==='gas'){const prev=rows.map(x=>x[1]).filter(x=>x.unidad===r.unidad&&+x.km<+r.km).sort((a,b)=>b.km-a.km)[0],p=r.total/r.litros;extra=`<br>${prev?((r.km-prev.km)/r.litros).toFixed(2)+' km/l. ':''}${p?'$'+p.toFixed(2)+'/l'+(Math.abs(p-23.99)>2.4?' (precio atípico, revisar)':''):''}`}
+return `<div class="row ${r.estado==='Cerrado'?'ok':''}">${fs.filter(([n])=>n!=='estado').map(([n])=>esc(r[n])).filter(Boolean).join(' | ')}${extra}${r.estado?'<br>'+sel(`data-id="${id}" data-k="estado"`,fs.find(f=>f[0]==='estado')[1],r.estado):''}</div>`}).join('')||'<p>Aún no hay registros. Captura el primero arriba.</p>'}
+if(tab==='Reporte')h=weekPick()+`<button id="copy">Copiar reporte</button> <button id="exp">Descargar respaldo</button> <label class="no">Cargar respaldo<input type="file" id="imp" accept=".json"></label><pre id="rep">${esc(report())}</pre>`;
+$('#v').innerHTML=h}
+const open={};
+document.addEventListener('toggle',e=>{if(e.target.dataset.d)open[e.target.dataset.d]=e.target.open},true);
+document.addEventListener('click',e=>{const t=e.target;if(t.dataset.tab){tab=t.dataset.tab;render()}
+if(t.id==='exp'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='respaldo-logtec-'+iso(new Date())+'.json';a.click()}
+if(t.id==='copy')navigator.clipboard.writeText(report()).then(()=>t.textContent='Reporte copiado').catch(()=>t.textContent='Selecciona el texto y cópialo');
+if(t.id==='add'){const f=$('#f');if(!f.reportValidity())return;save(f.dataset.c+'_'+Date.now(),{c:f.dataset.c,...Object.fromEntries(new FormData(f))})}});
+document.addEventListener('submit',e=>e.preventDefault());
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='imp'){t.files[0]?.text().then(x=>{data={...data,...JSON.parse(x)};store();render()}).catch(()=>$('#msg').textContent='El archivo no es un respaldo válido.');return}
+if(t.id==='wk'){if(t.value){week=monday(t.value);render()}return}
+const{id,k}=t.dataset;if(!id)return;const v=t.type==='checkbox'?t.checked:t.type==='number'?(t.value===''?null:+t.value):t.value;
+save(id,{c:id.split('_')[0],...data[id],[k]:v})});
+render();
+</script></body></html>
